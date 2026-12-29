@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8">
-<title>Voyage Sports Team</title><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Voyage">
+<title>Voyage Sports Team</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#29b6f6"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Voyage">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 :root{--tx:#0b0b0b;--mu:#4b5a66;--ac:#0d7fb8;--y:#f5c91f;--r:#e81c24;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);background:#29b6f6}
@@ -41,6 +41,23 @@ nav button{font-size:14px!important}#al{margin-top:70px;margin-bottom:-150px;fle
 // Yönetim panelinin /exec ile biten linkini tırnakların arasına yapıştırın:
 const API='https://script.google.com/macros/s/AKfycbyiSsvHxQYyhch4nLR4qyib7CnzkiZP74NxZGi0Ubj8xY7v24N5_reCkKb4u3nXMmJv/exec';
 const $=id=>document.getElementById(id);
+// OneSignal App ID'nizi tırnakların arasına yazın:
+const OS_ID='cb199d81-e8af-4eff-b71b-9b7cef5cd94e';
+let OS=null;
+if(OS_ID){
+  const k=document.createElement('script');k.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';k.defer=true;document.head.appendChild(k);
+  window.OneSignalDeferred=window.OneSignalDeferred||[];
+  OneSignalDeferred.push(async o=>{
+    const yol=location.pathname.replace(/[^/]*$/,'')+'push/onesignal/';
+    await o.init({appId:OS_ID,serviceWorkerPath:yol.slice(1)+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:yol}});
+    OS=o;
+  });
+}
+async function bildirimAc(){
+  if(!OS)return alert('Bildirim servisi yüklenemedi. İnterneti kontrol edip tekrar açın. iPhone’da uygulamayı ana ekrandan açın.');
+  await OS.User.PushSubscription.optIn();
+  alert(OS.Notifications.permission?'Bildirimler açık ✓':'Bildirim izni verilmedi. Telefon ayarlarından izin verebilirsiniz.');
+}
 const G=['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'],TAM=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
 const al_=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const koy=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -73,7 +90,7 @@ async function kaydet(i){
   }catch(e){alert('Gönderilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.')}
 }
 const afis=x=>x.afis?`<img src="${esc(x.afis)}" alt="${esc(x.baslik)} afişi" style="width:100%;border-radius:12px;margin-bottom:8px">`:'';
-const show=g=>(D.showlar||[]).find(s=>s.gun===g);
+const showlar=g=>(D.showlar||[]).filter(s=>s.gun===g);
 function sirada(){
   const s=new Date(),dk=s.getHours()*60+s.getMinutes();
   if(tarih(bugun())!==s.toLocaleDateString('sv'))return '';
@@ -88,18 +105,19 @@ function draw(){
   if(!D){$('m').innerHTML=`<h1>Giriş</h1><div class="card rp">${esc(mesaj)}<input id="kod" inputmode="numeric" placeholder="6 haneli kodunuz"><button onclick="giris()">Giriş yap</button></div>`;return}
   let h=mesaj?`<div class="card">${esc(mesaj)}</div>`:'';
   if(tab==0){
-    const t=new Date().getHours(),list=D.hafta[day].isler,s=show(day);
+    const t=new Date().getHours(),list=D.hafta[day].isler;
     h+=`<h1>${t<12?'Günaydın':t<18?'İyi günler':'İyi akşamlar'}, ${esc(D.ad.split(' ')[0])}</h1><div class="mu">${day==bugun()?'Bugün':TAM[day]} ${list.length?list.length+' aktiviten var':'aktiviten yok'} · Vardiya: ${esc(D.hafta[day].vardiya||'-')}</div>`;
     if(tarih(6)<new Date().toLocaleDateString('sv'))h+='<div class="card">Yeni haftanın programı henüz yayınlanmadı.</div>';
     h+=sirada()+`<div class="days">${G.map((g,i)=>`<button class="${i==day?'on':''}" onclick="day=${i};draw()">${g}</button>`).join('')}</div>`;
     h+=list.map((a,i)=>{const r=rapor(i),acik=tarih(day)<=new Date().toLocaleDateString('sv');
       return `<div class="card row"><div class="time">${esc(a.saat)}</div><div><b>${esc(a.ad)}</b><div class="mu">${esc(a.yer)}</div>${acik?`<div class="rp"><input type="number" min="0" inputmode="numeric" placeholder="Katılan sayısı" value="${esc(r.sayi)}" oninput="yaz(${i},'sayi',this.value)"><textarea rows="2" placeholder="Aktivite notu" oninput="yaz(${i},'not',this.value)">${esc(r.not)}</textarea><button onclick="kaydet(${i})">${r.durum||(r.tarih?'Gönderildi ✓':'Kaydet')}</button></div>`:''}</div></div>`}).join('');
-    if(s)h+=`<div class="card next"><div>🎭 Akşam programımız</div><b>${esc(s.baslik)}</b>${esc(s.zaman)}</div>`;
+    h+=showlar(day).map(s=>`<div class="card next"><div>🎭 Akşam programımız</div><b>${esc(s.baslik)}</b>${esc(s.zaman)}</div>`).join('');
   }else if(tab==1){
     h+='<h1>Duyurular</h1>'+(D.duyurular.map(x=>`<div class="card">${afis(x)}<b>${esc(x.baslik)}</b><div class="mu">${esc(x.zaman)}</div>${esc(x.metin)}</div>`).join('')||'<div class="card">Duyuru yok.</div>');
   }else if(tab==2){
-    h+='<h1>Haftanın show’ları</h1>'+TAM.map((g,i)=>{const s=show(i);return s?`<div class="card">${afis(s)}<b>${g}: ${esc(s.baslik)}</b><div class="mu">${esc(s.zaman)}</div></div>`:''}).join('');
+    h+='<h1>Haftanın show’ları</h1>'+TAM.map((g,i)=>showlar(i).map(s=>`<div class="card">${afis(s)}<b>${g}: ${esc(s.baslik)}</b><div class="mu">${esc(s.zaman)}</div></div>`).join('')).join('');
   }else h+='<h1>Alarm</h1>';
+  if(tab==1&&OS_ID)h+='<div class="card rp"><button onclick="bildirimAc()">🔔 Bildirimleri aç</button></div>';
   if(tab==1)h+='<div class="card rp"><button onclick="cikis()">Çıkış yap</button></div>';
   $('m').innerHTML=h;
   $('n').innerHTML=['Programım','Duyurular','Show','Alarm'].map((t,i)=>`<button class="${i==tab?'on':''}" onclick="tab=${i};draw();scrollTo(0,0)">${t}</button>`).join('');
@@ -114,4 +132,4 @@ function bip(){if(!ac)return;const o=ac.createOscillator();o.connect(ac.destinat
 setInterval(()=>{const d=new Date(),k=d.toDateString()+A.t;if(A.on&&d.toTimeString().slice(0,5)==A.t&&son!=k){son=k;$('rg').hidden=false;bip();ring=setInterval(bip,800)}},1000);
 $('stop').onclick=()=>{clearInterval(ring);$('rg').hidden=true};
 goster();draw();yukle();setInterval(yukle,60000);
-</script></body></html>
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
